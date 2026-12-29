@@ -1,0 +1,11 @@
+[Unit]
+Description=NILO-Node API / container health watchdog
+Documentation=file:/opt/nilo-node/docs/RESILIENCE_AND_LOGGING.md
+After=docker.service network-online.target nilo-node.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=NILO_INSTALL_DIR=/opt/nilo-node
+Environment=API_PORT=8080
+ExecStart=/opt/nilo-node/scripts/nilo-container-watch.sh

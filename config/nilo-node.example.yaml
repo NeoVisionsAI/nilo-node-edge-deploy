@@ -1,0 +1,218 @@
+node:
+  id: ""
+  name: "nilo-node"
+
+backend:
+  enabled: true
+  base_url: "https://api.nilo.example"
+  api_key: "${NILO_BACKEND_API_KEY}"
+  heartbeat_interval_sec: 30
+  config_poll_interval_sec: 300
+  request_timeout_sec: 15
+  retry:
+    max_attempts: 5
+    backoff_sec: 2
+  auth:
+    mode: "jwt"                       # none | api_key | jwt
+    client_id: "${NILO_BACKEND_CLIENT_ID}"
+    client_secret: "${NILO_BACKEND_CLIENT_SECRET}"
+    token_store_path: "/data/backend/auth_tokens.json"
+    refresh_skew_sec: 60
+    login_grant: "client_credentials" # client_credentials | node_credentials
+  endpoints:
+    login: ""                         # e.g. /api/v1/auth/token
+    refresh: ""                       # e.g. /api/v1/auth/refresh
+    campaign: ""                      # e.g. /api/v1/nodes/{node_id}/campaign
+    heartbeat: ""                     # e.g. /api/v1/nodes/{node_id}/heartbeat
+    manifest: ""                      # e.g. /api/v1/nodes/{node_id}/manifests
+    upload: ""                        # e.g. /api/v1/nodes/{node_id}/upload
+    physiology: ""                    # e.g. /api/v1/cardmed/analyze (Cardmed forward)
+  adapters:
+    heartbeat:
+      enabled: true
+    config:
+      enabled: true
+    manifest:
+      enabled: false
+    upload:
+      enabled: false
+    physiology:
+      enabled: false
+  upload_queue:
+    enabled: true
+    process_interval_sec: 60
+    max_attempts: 10
+  # Ingestión NILO (docs/02) — rutas fijas /api/v1; activar cuando el backend esté montado
+  ingestion:
+    enabled: false
+    staff_email: "${NILO_EMAIL}"
+    staff_password: "${NILO_PASSWORD}"
+
+monitoring:
+  offline_grace_sec: 3600
+  default_chunk_duration_sec: 300
+  schedule_tick_sec: 5
+  dev_campaign: null
+  recover_on_startup: true
+  export_queue:
+    enabled: true
+    process_interval_sec: 5
+    max_attempts: 25
+    max_parallel: 3
+
+sources:
+  rgb:
+    enabled: true
+    plugin: "nilo_node.sources.rgb.source.RgbSource"
+  tof:
+    enabled: true
+    plugin: "nilo_node.sources.tof.source.ToFSource"
+  pose:
+    enabled: true
+    plugin: "nilo_node.sources.pose.source.PoseSource"
+  audio:
+    enabled: true
+    plugin: "nilo_node.sources.audio.source.AudioSource"
+  physiology:
+    enabled: true
+    plugin: "nilo_node.sources.physiology.source.PhysiologySource"
+
+camera:
+  enabled: true
+  device_id: ""
+  device_ip: "169.254.1.222"       # Luxonis PoE static IP when no DHCP on link
+  connection_mode: "poe"             # auto | usb | poe — production mini PC uses PoE
+  auto_connect: true
+  mock_when_unavailable: false       # false = require real OAK on PoE in production
+  rgb_fps: 30
+  tof_fps: 30
+  pose_fps: 15
+  pose_backend: "mediapipe"   # mediapipe | yolo | custom
+  pose_model: "mediapipe"
+  yolo_pose_weights: "yolo26n-pose.pt"  # yolo26n-pose.pt | yolo26s-pose.pt | yolo26m-pose.pt ...
+  pose_plugin: ""             # dotted path for custom backend class
+  tof_storage_mode: "lossless"  # lossless (ffv1) | compressed (x265 gray16)
+  reconnect_enabled: true
+  reconnect_interval_sec: 15
+  frame_stall_sec: 30
+  defaults:
+    rgb_enabled: true
+    tof_enabled: true
+    pose_enabled: true
+
+storage:
+  base_path: "/data"
+  recordings_dir: "recordings"
+  max_usage_percent: 85
+  retention_days: 30
+  retention_check_interval_sec: 3600
+  delete_only_if_replicated: false
+
+replication:
+  enabled: false
+  mode: "realtime"
+  daily_at: "02:00"
+  process_interval_sec: 60
+  max_attempts: 5
+  max_parallel: 2
+  delete_local_after_replicated: false
+  targets:
+    backend:
+      enabled: false
+    nas:
+      enabled: false
+      mount_path: "/mnt/nilo-nas"
+      relative_path: "nilo-node"
+      method: "copy"
+
+wifi:
+  enabled: true                    # AP for setup portal + Cardmed
+  ssid_prefix: "nilo-node"
+  password: "${NILO_WIFI_PASSWORD}"
+  interface: "auto"                 # physical STA NIC (wlp3s0 / wlan0)
+  ap_interface: "auto"              # virtual AP: wlp3s0-ap (not uap0 — evita nombres bloqueados)
+  concurrent_sta_ap: true             # uap0 + mismo canal que STA (#channels <= 1)
+  hardware_ap: true                 # MUST stay true on mini PC; false on dev laptops
+  backend: "host"
+  host_script_path: "/host/scripts/wifi/wifi-ap-run.sh"
+  channel: 6                        # fallback; concurrent mode matches STA channel (e.g. 108 on 5 GHz)
+  country_code: "ES"
+  mock_when_unavailable: true
+  ap_ip: "192.168.50.1"
+  dhcp_range_start: "192.168.50.10"
+  dhcp_range_end: "192.168.50.100"
+  configure_interface_ip: true
+ 
+mqtt:
+  enabled: true
+  broker_host: "nilomed.eu"
+  broker_port: 1883
+  username: "${NILO_MQTT_USERNAME}"
+  password: "${NILO_MQTT_PASSWORD}"
+  use_tls: false
+  mac_address: ""
+  topic_template: "nilo/commands/{node_short_id}"
+  events_topic_template: "nilo/nodes/{mac_compact}/events"
+  require_message_token: true
+  reconnect_interval_sec: 10
+  qos: 1
+  mock_when_unavailable: true
+ 
+nilocardmed_device:
+  enabled: true
+  mock_when_unavailable: true
+  scan_timeout_seconds: 15
+  connect_timeout_seconds: 30
+  command_timeout_seconds: 120
+  default_password: "0000"
+  service_uuid: "6e400010-b5a3-f393-e0a9-e50e24dcca9e"
+  rx_uuid: "6e400011-b5a3-f393-e0a9-e50e24dcca9e"
+  tx_uuid: "6e400012-b5a3-f393-e0a9-e50e24dcca9e"
+  name_prefix: "NiloCardmed"
+
+cardmed:
+  max_upload_size_mb: 10
+  allowed_mime_types: ["image/jpeg", "image/png", "image/webp"]
+  forward_to_backend: true
+  platform_enabled: true
+  api_base: "${CARDMED_API_BASE}"
+  login_username: "${CARDMED_LOGIN_USER}"
+  login_password: "${CARDMED_LOGIN_PASSWORD}"
+  binding_filename: "cardmed-binding.json"
+  binding_path: ""
+  request_timeout_sec: 60
+  track_adoption: true
+
+bluetooth:
+  enabled: true
+  adapter: "hci0"
+  mock_when_unavailable: false
+  auto_power_on: true
+  scan_timeout_sec: 10
+  sample_rate: 16000
+  channels: 1
+  format: "flac"
+  default_record_on_connect: false
+
+local_api:
+  host: "0.0.0.0"
+  port: 8080
+  auth_token: "${NILO_LOCAL_API_TOKEN}"
+  setup_enabled: true
+  setup_username: "${NILO_SETUP_USERNAME}"
+  setup_password: "${NILO_SETUP_PASSWORD}"
+
+resilience:
+  enabled: true
+  camera_maintain_interval_sec: 15
+  audio_maintain_interval_sec: 45
+  ssh_recover_enabled: true
+  ssh_maintain_interval_sec: 120
+
+logging:
+  level: "INFO"
+  format: "text"
+  file_enabled: true
+  file_dir: logs
+  retention_days: 7
+  error_file_enabled: true
