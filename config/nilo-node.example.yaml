@@ -13,7 +13,7 @@ backend:
     max_attempts: 5
     backoff_sec: 2
   auth:
-    mode: "jwt"                       # none | api_key | jwt
+    mode: "api_key"                   # api_key recomendado (nilo_nk_…); jwt solo legacy staff
     client_id: "${NILO_BACKEND_CLIENT_ID}"
     client_secret: "${NILO_BACKEND_CLIENT_SECRET}"
     token_store_path: "/data/backend/auth_tokens.json"
