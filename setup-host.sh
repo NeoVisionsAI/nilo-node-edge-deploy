@@ -135,8 +135,8 @@ ensure_credentials() {
     warn "credentials.env creado desde example — RELLENA SECRETOS antes de producción"
     return 0
   fi
-  log "Asistente credentials.env (secretos + imagen GHCR). Parámetros de negocio: config/nilo-node.yaml"
-  bash "${DEPLOY_DIR}/configure.sh"
+  log "Asistente credentials.env (portal web). Resto: /setup/ y config/nilo-node.yaml"
+  bash "${DEPLOY_DIR}/configure.sh" basic
 }
 
 ensure_app_yaml() {

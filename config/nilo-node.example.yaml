@@ -4,7 +4,7 @@ node:
 
 backend:
   enabled: true
-  base_url: "https://api.nilo.example"
+  base_url: "https://nilomed.eu/api/v1"
   api_key: "${NILO_BACKEND_API_KEY}"
   heartbeat_interval_sec: 30
   config_poll_interval_sec: 300
