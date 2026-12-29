@@ -115,6 +115,22 @@ ensure_yaml() {
   fi
 }
 
+restart_stack_if_running() {
+  local compose="${DEPLOY_DIR}/compose.yaml"
+  [[ -f "${compose}" ]] || return 0
+  command -v docker >/dev/null 2>&1 || return 0
+  if ! docker ps -a --format '{{.Names}}' 2>/dev/null | grep -qx 'nilo-node'; then
+    log "Contenedor nilo-node aún no existe — tras guardar: ./update.sh"
+    return 0
+  fi
+  log "Reiniciando contenedor para aplicar credentials.env…"
+  if docker compose -p nilo-node --env-file "${CRED}" -f "${compose}" up -d --force-recreate --remove-orphans; then
+    log "Contenedor recreado — espera unos segundos y abre /setup/"
+  else
+    log "No se pudo recrear el contenedor — ejecuta: cd ${DEPLOY_DIR} && ./update.sh"
+  fi
+}
+
 apply_ghcr_defaults() {
   ENV_MAP[NILO_NODE_IMAGE]="$(get NILO_NODE_IMAGE 'ghcr.io/neovisionsai/nilo-node:latest')"
   ENV_MAP[NILO_CONFIG_PATH]="$(get NILO_CONFIG_PATH './config/nilo-node.yaml')"
@@ -139,6 +155,12 @@ generate_api_token_if_needed() {
 # Usuario/contraseña del portal /setup/ — el resto se configura en la web.
 section_portal_basic() {
   log "══ Acceso al portal web /setup/ ══"
+  if [[ ! -t 0 || "${NONINTERACTIVE:-0}" == "1" ]]; then
+    ENV_MAP[NILO_SETUP_USERNAME]="$(get NILO_SETUP_USERNAME 'nilonode')"
+    ENV_MAP[NILO_SETUP_PASSWORD]="$(get NILO_SETUP_PASSWORD 'nilonode')"
+    log "Sin terminal interactiva — usuario «${ENV_MAP[NILO_SETUP_USERNAME]}» (NONINTERACTIVE=1)"
+    return 0
+  fi
   explain "Usuario y contraseña" \
     "Entrarás en http://<IP-del-mini-PC>:8080/setup/ con estos datos. El resto (WiFi, MQTT, backend, cámara…) se ajusta en la web."
   local user pass
@@ -340,6 +362,7 @@ main_basic() {
   load_existing
   run_basic
   write_credentials
+  restart_stack_if_running
 }
 
 main_menu() {
