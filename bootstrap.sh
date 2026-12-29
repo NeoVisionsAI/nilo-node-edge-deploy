@@ -94,7 +94,31 @@ fetch_file() {
   fi
 }
 
+# Actualizar este script antes de VM_FILES (si el repo añadió ficheros nuevos, hace falta la lista nueva).
+maybe_reexec_updated_bootstrap() {
+  [[ "${NILO_BOOTSTRAP_NO_REEXEC:-0}" == "1" ]] && return 0
+  local tmp="${DEPLOY_DIR}/.bootstrap.selfupdate.tmp"
+  local current="${DEPLOY_DIR}/bootstrap.sh"
+  log "Comprobando actualización de bootstrap.sh…"
+  if ! fetch_repo_file "deploy/vm-ghcr/bootstrap.sh" "${tmp}"; then
+    fetch_repo_file "bootstrap.sh" "${tmp}" || return 0
+  fi
+  bash -n "${tmp}" 2>/dev/null || {
+    rm -f "${tmp}"
+    return 0
+  }
+  if [[ ! -f "${current}" ]] || ! cmp -s "${current}" "${tmp}"; then
+    chmod +x "${tmp}"
+    mv "${tmp}" "${current}"
+    log "bootstrap.sh actualizado — reejecutando (para bajar ficheros nuevos)…"
+    export NILO_BOOTSTRAP_NO_REEXEC=1
+    exec bash "${current}" "$@"
+  fi
+  rm -f "${tmp}"
+}
+
 mkdir -p "${DEPLOY_DIR}/config"
+maybe_reexec_updated_bootstrap "$@"
 
 VM_FILES=(
   compose.yaml
@@ -165,12 +189,5 @@ if [[ ! -f "${DEPLOY_DIR}/config/nilo-node.yaml" ]]; then
   log "Created config/nilo-node.yaml from example"
 fi
 
-log "Fetching bootstrap.sh (self-update)..."
-if ! fetch_repo_file "deploy/vm-ghcr/bootstrap.sh" "${DEPLOY_DIR}/bootstrap.tmp"; then
-  fetch_repo_file_must "bootstrap.sh" "${DEPLOY_DIR}/bootstrap.tmp"
-fi
-bash -n "${DEPLOY_DIR}/bootstrap.tmp"
-mv "${DEPLOY_DIR}/bootstrap.tmp" "${DEPLOY_DIR}/bootstrap.sh"
-chmod +x "${DEPLOY_DIR}/bootstrap.sh"
-
 log "Bootstrap complete in ${DEPLOY_DIR}"
+log "Siguiente: ./configure.sh basic  |  ./reset-local.sh  |  ./update.sh"
