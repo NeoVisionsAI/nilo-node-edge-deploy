@@ -4,7 +4,8 @@
 set -euo pipefail
 
 export NILO_DEPLOY_DIR="${NILO_DEPLOY_DIR:-${HOME}/nilo-node}"
-export NILO_BOOTSTRAP_REPO="${NILO_BOOTSTRAP_REPO:-NeoVisionsAI/nilo-node-edge-deploy}"
+export NILO_USE_PRIVATE_REPO=0
+export NILO_BOOTSTRAP_REPO="NeoVisionsAI/nilo-node-edge-deploy"
 export NILO_BOOTSTRAP_BRANCH="${NILO_BOOTSTRAP_BRANCH:-main}"
 
 mkdir -p "${NILO_DEPLOY_DIR}"
@@ -26,7 +27,7 @@ fetch() {
 echo "[nilo-install] Bundle → ${NILO_DEPLOY_DIR} (${NILO_BOOTSTRAP_REPO})"
 fetch bootstrap.sh
 chmod +x bootstrap.sh
-NILO_DEPLOY_DIR="${NILO_DEPLOY_DIR}" ./bootstrap.sh
+NILO_USE_PRIVATE_REPO=0 NILO_DEPLOY_DIR="${NILO_DEPLOY_DIR}" ./bootstrap.sh
 
 echo ""
 echo "[nilo-install] Siguiente:"

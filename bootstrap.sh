@@ -19,7 +19,12 @@ load_nilo_bootstrap_env() {
 
 load_nilo_bootstrap_env
 GITHUB_TOKEN="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
-REPO="${NILO_BOOTSTRAP_REPO:-${NILO_GHCR_REPO:-${REPO}}}"
+# Repo público por defecto (.nilo-bootstrap.env no debe apuntar al privado salvo modo explícito).
+if [[ "${NILO_USE_PRIVATE_REPO:-0}" == "1" ]]; then
+  REPO="${NILO_BOOTSTRAP_REPO:-${NILO_GHCR_REPO:-NeoVisionsAI/NILO-Node}}"
+else
+  REPO="NeoVisionsAI/nilo-node-edge-deploy"
+fi
 BRANCH="${NILO_BOOTSTRAP_BRANCH:-${NILO_GHCR_BRANCH:-${BRANCH}}}"
 
 RAW="https://raw.githubusercontent.com/${REPO}/${BRANCH}"
@@ -51,25 +56,7 @@ fetch_repo_file() {
   fi
 
   if [[ -z "${GITHUB_TOKEN}" ]]; then
-    die "$(cat <<EOF
-No se pudo descargar ${rel} (404 o repo privado).
-
-Opciones:
-  1) Repo privado — PAT con scope 'repo' (lectura):
-       export GITHUB_TOKEN=ghp_...
-       ./bootstrap.sh
-
-  2) Copiar bundle desde un clone (sin GitHub en el mini PC):
-       rsync -av usuario@dev:.../NILO-Node/deploy/vm-ghcr/ ~/nilo-node/
-       rsync -av usuario@dev:.../NILO-Node/config/nilo-node.example.yaml ~/nilo-node/config/
-       rsync -av usuario@dev:.../NILO-Node/scripts/wifi/ ~/nilo-node/scripts/wifi/
-
-  3) Desde clone en el mismo equipo:
-       sudo NILO_DEPLOY_DIR=~/nilo-node /ruta/al/repo/setup-mini-pc.sh
-
-Comprueba también NILO_BOOTSTRAP_REPO=${REPO} y rama ${BRANCH}.
-EOF
-)"
+    return 1
   fi
 
   curl -fsSL \
@@ -77,15 +64,31 @@ EOF
     -H "Accept: application/vnd.github.raw" \
     -H "X-GitHub-Api-Version: 2022-11-28" \
     "${API}/${rel}?ref=${BRANCH}" \
-    -o "${dest}" \
-    || die "API GitHub falló para ${rel} (token sin acceso al repo ${REPO}?)"
+    -o "${dest}" 2>/dev/null
+}
+
+fetch_repo_file_must() {
+  local rel="$1"
+  local dest="$2"
+  if fetch_repo_file "${rel}" "${dest}"; then
+    return 0
+  fi
+  die "$(cat <<EOF
+No se pudo descargar ${rel} desde ${REPO} (rama ${BRANCH}).
+
+Repo público edge: NILO_USE_PRIVATE_REPO=0 y repo nilo-node-edge-deploy.
+Repo privado: export GITHUB_TOKEN=... y NILO_USE_PRIVATE_REPO=1
+
+O copia bundle: rsync deploy/vm-ghcr/ desde tu clone.
+EOF
+)"
 }
 
 fetch_file() {
   local rel="$1"
   local dest="${DEPLOY_DIR}/${rel}"
   log "Fetching ${rel}..."
-  fetch_repo_file "${rel}" "${dest}"
+  fetch_repo_file_must "${rel}" "${dest}"
   if [[ "${rel}" == *.sh ]]; then
     chmod +x "${dest}"
   fi
@@ -114,10 +117,12 @@ fetch_vm_bundle_file() {
   local name="$1"
   local dest="${DEPLOY_DIR}/${name}"
   log "Fetching ${name}..."
-  if fetch_repo_file "deploy/vm-ghcr/${name}" "${dest}" 2>/dev/null; then
+  if fetch_repo_file "deploy/vm-ghcr/${name}" "${dest}"; then
+    :
+  elif fetch_repo_file "${name}" "${dest}"; then
     :
   else
-    fetch_repo_file "${name}" "${dest}"
+    fetch_repo_file_must "${name}" "${dest}"
   fi
   if [[ "${name}" == *.sh ]]; then
     chmod +x "${dest}"
@@ -160,8 +165,8 @@ if [[ ! -f "${DEPLOY_DIR}/config/nilo-node.yaml" ]]; then
 fi
 
 log "Fetching bootstrap.sh (self-update)..."
-if ! fetch_repo_file "deploy/vm-ghcr/bootstrap.sh" "${DEPLOY_DIR}/bootstrap.tmp" 2>/dev/null; then
-  fetch_repo_file "bootstrap.sh" "${DEPLOY_DIR}/bootstrap.tmp"
+if ! fetch_repo_file "deploy/vm-ghcr/bootstrap.sh" "${DEPLOY_DIR}/bootstrap.tmp"; then
+  fetch_repo_file_must "bootstrap.sh" "${DEPLOY_DIR}/bootstrap.tmp"
 fi
 bash -n "${DEPLOY_DIR}/bootstrap.tmp"
 mv "${DEPLOY_DIR}/bootstrap.tmp" "${DEPLOY_DIR}/bootstrap.sh"
