@@ -110,6 +110,7 @@ VM_FILES=(
   post-deploy.sh
   install-minipc.sh
   setup-host.sh
+  reset-local.sh
   install.sh
 )
 
