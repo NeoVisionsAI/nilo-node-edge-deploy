@@ -104,7 +104,7 @@ storage:
   base_path: "/data"
   recordings_dir: "recordings"
   max_usage_percent: 85
-  retention_days: 30
+  retention_days: 2
   retention_check_interval_sec: 3600
   delete_only_if_replicated: false
 
@@ -126,7 +126,7 @@ replication:
       method: "copy"
 
 wifi:
-  enabled: true                    # AP for setup portal + Cardmed
+  enabled: false                   # AP desactivado por defecto; actívalo desde el portal o config
   ssid_prefix: "nilo-node"
   password: "${NILO_WIFI_PASSWORD}"
   interface: "auto"                 # physical STA NIC (wlp3s0 / wlan0)
