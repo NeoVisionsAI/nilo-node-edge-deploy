@@ -99,6 +99,7 @@ camera:
     rgb_enabled: true
     tof_enabled: true
     pose_enabled: true
+    person_depth_enabled: true
 
 storage:
   base_path: "/data"
