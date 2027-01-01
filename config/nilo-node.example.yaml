@@ -85,6 +85,8 @@ camera:
   auto_connect: true
   mock_when_unavailable: false       # false = require real OAK on PoE in production
   rgb_fps: 30
+  rgb_width: 1920
+  rgb_height: 1080
   tof_fps: 30
   pose_fps: 15
   pose_backend: "mediapipe"   # mediapipe | yolo | custom
