@@ -13,6 +13,8 @@ services:
     volumes:
       - ${NILO_CONFIG_PATH:-./config/nilo-node.yaml}:/etc/nilo-node/nilo-node.yaml:ro
       - nilo-data:/data
+      - ${NILO_TEST_LIVE_HOST_DIR:-/tmp/nilo-minio-test}:/data/test-sessions/minio-sim
+      - /tmp:/host-tmp:rw
       - ${NILO_HOST_INSTALL_DIR:-.}/scripts/wifi:/host/scripts/wifi:ro
       - /dev/bus/usb:/dev/bus/usb
       - /var/run/dbus:/var/run/dbus
@@ -27,6 +29,7 @@ services:
     environment:
       NILO_CONFIG_PATH: /etc/nilo-node/nilo-node.yaml
       NILO_INSTALL_DIR: ${NILO_HOST_INSTALL_DIR:-.}
+      NILO_TEST_LIVE_MIRROR_HOST: /host-tmp
       PULSE_SERVER: ${PULSE_SERVER:-unix:/run/pulse/native}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://127.0.0.1:8080/api/v1/health"]
