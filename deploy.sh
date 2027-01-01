@@ -64,8 +64,42 @@ if [[ "${uninstall_systemd}" -eq 1 ]]; then
   exit 0
 fi
 
-log "Pulling ${NILO_NODE_IMAGE}..."
-"${DC[@]}" pull
+maybe_pull_image() {
+  local img="${NILO_NODE_IMAGE}"
+  if [[ "${NILO_FORCE_PULL:-0}" == "1" ]]; then
+    log "Pulling ${img} (NILO_FORCE_PULL=1)…"
+    "${DC[@]}" pull
+    return
+  fi
+  if [[ "${NILO_SKIP_PULL:-0}" == "1" ]]; then
+    log "NILO_SKIP_PULL=1 — usando imagen local sin pull"
+    return
+  fi
+  local want_digest=""
+  if command -v docker >/dev/null 2>&1; then
+    want_digest="$(docker manifest inspect "${img}" 2>/dev/null | python3 -c "
+import sys, json
+try:
+    m = json.load(sys.stdin)
+    d = m.get('Descriptor') or {}
+    print(d.get('digest', '') or '')
+except Exception:
+    print('')
+" 2>/dev/null || true)"
+  fi
+  local local_digest=""
+  if docker image inspect "${img}" >/dev/null 2>&1; then
+    local_digest="$(docker image inspect "${img}" --format '{{join .RepoDigests \" \"}}' 2>/dev/null || true)"
+  fi
+  if [[ -n "${want_digest}" && "${local_digest}" == *"${want_digest}"* ]]; then
+    log "Imagen GHCR sin cambios (${want_digest:0:19}…) — pull omitido (export NILO_FORCE_PULL=1 para forzar)"
+    return
+  fi
+  log "Pulling ${img}…"
+  "${DC[@]}" pull
+}
+
+maybe_pull_image
 
 log "Starting nilo-node..."
 "${DC[@]}" up -d --remove-orphans
