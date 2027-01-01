@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# docker compose pull + up (imagen GHCR, sin build local).
+# Uso habitual: ./deploy.sh  (comprueba digest GHCR, pull solo si cambió, up)
+# Forzar descarga: ./deploy.sh full
 set -euo pipefail
 
 DEPLOY_DIR="${NILO_DEPLOY_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
@@ -12,6 +13,14 @@ log() { printf '[nilo-deploy] %s\n' "$*"; }
 warn() { printf '[nilo-deploy] WARN: %s\n' "$*" >&2; }
 die() { printf '[nilo-deploy] ERROR: %s\n' "$*" >&2; exit 1; }
 
+if [[ "${1:-}" == "full" ]]; then
+  export NILO_FORCE_PULL=1
+  shift
+fi
+if [[ "${1:-}" == "check" ]]; then
+  die "«./deploy.sh check» ya no hace falta: ./deploy.sh comprueba GHCR y solo baja la imagen si cambió; ./deploy.sh full fuerza el pull."
+fi
+
 install_systemd=0
 uninstall_systemd=0
 foreground=0
@@ -20,7 +29,7 @@ while [[ $# -gt 0 ]]; do
     --install-systemd) install_systemd=1; shift ;;
     --uninstall-systemd) uninstall_systemd=1; shift ;;
     --foreground) foreground=1; shift ;;
-    *) die "Unknown option: $1" ;;
+    *) die "Unknown option: $1 (véase DEPLOY_GUIA.md)" ;;
   esac
 done
 
@@ -34,6 +43,44 @@ source "${CRED}"
 set +a
 
 [[ -n "${NILO_NODE_IMAGE:-}" ]] || die "NILO_NODE_IMAGE empty in credentials.env"
+
+ghcr_digest() {
+  docker manifest inspect "${NILO_NODE_IMAGE}" 2>/dev/null | python3 -c "
+import sys, json
+try:
+    m = json.load(sys.stdin)
+    d = m.get('Descriptor') or {}
+    print(d.get('digest', '') or '')
+except Exception:
+    print('')
+" 2>/dev/null || true
+}
+
+local_image_has_digest() {
+  local want="$1"
+  local local_digest=""
+  docker image inspect "${NILO_NODE_IMAGE}" >/dev/null 2>&1 || return 1
+  local_digest="$(docker image inspect "${NILO_NODE_IMAGE}" --format '{{join .RepoDigests \" \"}}' 2>/dev/null || true)"
+  [[ -n "${want}" && "${local_digest}" == *"${want}"* ]]
+}
+
+image_pull_needed() {
+  if [[ "${NILO_FORCE_PULL:-0}" == "1" ]]; then
+    echo "yes"
+    return
+  fi
+  if [[ "${NILO_SKIP_PULL:-0}" == "1" ]]; then
+    echo "no"
+    return
+  fi
+  local want_digest=""
+  want_digest="$(ghcr_digest)"
+  if local_image_has_digest "${want_digest}"; then
+    echo "no"
+  else
+    echo "yes"
+  fi
+}
 
 if [[ -z "${NILO_HOST_INSTALL_DIR:-}" || "${NILO_HOST_INSTALL_DIR}" == "." ]]; then
   export NILO_HOST_INSTALL_DIR="${DEPLOY_DIR}"
@@ -67,35 +114,26 @@ fi
 maybe_pull_image() {
   local img="${NILO_NODE_IMAGE}"
   if [[ "${NILO_FORCE_PULL:-0}" == "1" ]]; then
-    log "Pulling ${img} (NILO_FORCE_PULL=1)…"
+    log "Modo full: descargando ${img}…"
     "${DC[@]}" pull
     return
   fi
   if [[ "${NILO_SKIP_PULL:-0}" == "1" ]]; then
-    log "NILO_SKIP_PULL=1 — usando imagen local sin pull"
+    log "NILO_SKIP_PULL=1 — reinicio sin comprobar GHCR"
     return
   fi
-  local want_digest=""
-  if command -v docker >/dev/null 2>&1; then
-    want_digest="$(docker manifest inspect "${img}" 2>/dev/null | python3 -c "
-import sys, json
-try:
-    m = json.load(sys.stdin)
-    d = m.get('Descriptor') or {}
-    print(d.get('digest', '') or '')
-except Exception:
-    print('')
-" 2>/dev/null || true)"
-  fi
-  local local_digest=""
-  if docker image inspect "${img}" >/dev/null 2>&1; then
-    local_digest="$(docker image inspect "${img}" --format '{{join .RepoDigests \" \"}}' 2>/dev/null || true)"
-  fi
-  if [[ -n "${want_digest}" && "${local_digest}" == *"${want_digest}"* ]]; then
-    log "Imagen GHCR sin cambios (${want_digest:0:19}…) — pull omitido (export NILO_FORCE_PULL=1 para forzar)"
+  log "Comprobando digest en GHCR (solo se descarga ~800 MB si hay imagen nueva)…"
+  if [[ "$(image_pull_needed)" == "no" ]]; then
+    local d=""
+    d="$(ghcr_digest)"
+    if [[ -n "${d}" ]]; then
+      log "Imagen local ya coincide con GHCR (${d:0:19}…) — pull omitido"
+    else
+      log "Imagen local en uso — pull omitido (sin digest remoto; usa ./deploy.sh full si quieres forzar)"
+    fi
     return
   fi
-  log "Pulling ${img}…"
+  log "Digest distinto o imagen ausente — descargando ${img}…"
   "${DC[@]}" pull
 }
 
