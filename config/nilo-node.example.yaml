@@ -84,7 +84,7 @@ camera:
   connection_mode: "poe"             # auto | usb | poe — production mini PC uses PoE
   auto_connect: true
   mock_when_unavailable: false       # false = require real OAK on PoE in production
-  rgb_fps: 30
+  rgb_fps: 24
   rgb_width: 1920   # Objetivo 1080p; si la OAK no lo soporta, el nodo prueba 720p/800p/VGA
   rgb_height: 1080
   tof_fps: 30
